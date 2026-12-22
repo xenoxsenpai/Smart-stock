@@ -1,0 +1,61 @@
+name: Smart Stock 1.3.1 scheduled release
+on:
+  workflow_dispatch: {} # Manual runs verify the draft only.
+  schedule:
+    # Jamaica 19:00 on December 22 is 00:00 UTC on December 23.
+    - cron: '40 23 22 12 *'
+    - cron: '0,15,45 0 23 12 *'
+
+concurrency:
+  group: release-1-3-1
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check installer and publish only in the scheduled window
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release='repos/xenoxsenpai/Smart-stock/releases'
+          id=493264886
+          digest='undefined'
+          start=$(date -u -d '2026-12-23 00:00:00 UTC' +%s)
+          now=$(date +%s)
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            if (( now < start-1200 || now >= start+7200 )); then exit 0; fi
+            if (( now < start )); then sleep "$((start-now))"; fi
+          fi
+          data=$(gh api "$release/$id")
+          jq -e --arg hash "$digest" '
+            .tag_name=="v1.3.1" and .prerelease==false and
+            (.assets|length)==1 and .assets[0].name=="SmartStock-Setup-1.3.1.exe" and
+            .assets[0].state=="uploaded" and .assets[0].size==227263023 and
+            .assets[0].digest==$hash' <<<"$data" >/dev/null
+          if [[ $(jq -r .draft <<<"$data") == false ]]; then
+            echo "Already published. No changes."
+            exit 0
+          fi
+          test "$(gh api "$release/latest" --jq .tag_name)" = v1.3.0
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]]; then
+            echo "Draft and verified installer ready. Manual runs never publish."
+            exit 0
+          fi
+          now=$(date +%s)
+          (( now >= start && now < start+7200 ))
+          gh api -X PATCH "$release/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          for attempt in {1..12}; do
+            if curl -fsS "https://api.github.com/$release/latest" | jq -e --arg hash "$digest" '
+              .tag_name=="v1.3.1" and .draft==false and .assets[0].digest==$hash' >/dev/null; then
+              echo "Public updater verified."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Check public updater visibility."
+          exit 1
