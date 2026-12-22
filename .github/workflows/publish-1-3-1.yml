@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           release='repos/xenoxsenpai/Smart-stock/releases'
           id=493264886
-          digest='undefined'
+          digest='sha256:a3916a6a2959ab2b7c82af41804e74b2ac019882c8d230b56cd5741a11982657'
           start=$(date -u -d '2026-12-23 00:00:00 UTC' +%s)
           now=$(date +%s)
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
